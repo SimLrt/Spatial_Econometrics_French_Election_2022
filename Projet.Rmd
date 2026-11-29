@@ -1,14 +1,12 @@
 ---
 title: "Analyse Économétrique Spatiale du Vote Emmanuel Macron à l'Élection Présidentielle de 2022"
-subtitle: "Structure Spatiale, Autocorrélation (Moran, LISA) et Modélisation (SDM, SAR, SEM, SLX, SDEM, SAC)"
-date: "`r Sys.Date()`"
 output:
   rmdformats::robobook:
     highlight: kate
     number_sections: TRUE
     df_print: paged
     toc_depth: 3
-author: "Lena LEGENDRE, Simon LE RUYET et Louis BOUQUEREL"
+author: "Léna LEGENDRE, Simon LE RUYET et Louis BOUQUEREL"
 ---
 
 ```{r setup, include=FALSE}
@@ -29,76 +27,55 @@ library(lmtest)
 library(RColorBrewer)
 library(scales)
 set.seed(2022)
+setwd(dirname(rstudioapi::getSourceEditorContext()$path))
 ```
 
-# Introduction générale et contexte de l'étude
+# Introduction
 
-## Contexte politique et géographique de l'élection présidentielle de 2022
+L’élection présidentielle française de 2022 a eu lieu dans un contexte inhabituel : le pays sortait peu à peu de la crise du Covid-19, et les prix de l’énergie s’envolaient à cause de la guerre en Ukraine, commencée quelques semaines plus tôt.
 
-L'élection présidentielle française des 10 et 24 avril 2022 s'est inscrite dans un contexte institutionnel, économique et géopolitique inédit. Marquée par la sortie progressive de la crise sanitaire de la Covid-19, la flambée des cours de l'énergie consécutive au déclenchement de la guerre en Ukraine quelques semaines plus tôt, et une crise profonde du pouvoir d'achat, cette élection a confirmé la tripartition du paysage politique français engagée dès 2017 :
+Au premier tour, le 10 avril 2022, Emmanuel Macron arrive en tête avec 27,85 % des voix. Mais ce chiffre cache de grandes disparités selon les régions. Le président sortant fait de très bons scores dans l’Ouest (Bretagne, Pays de la Loire), dans les grandes villes et en Île-de-France. Il dépasse 35 %, voire 40 %, dans certains départements de l’Ouest et à Paris. À l’inverse, il obtient de très faibles résultats dans le quart nord-est, où l’industrie a reculé, dans la vallée du Rhône, sur le littoral méditerranéen et dans certains départements ruraux de la « diagonale du vide », où il tombe sous les 20 %.
 
-1. Un **pôle central libéral-progressiste**, incarné par le président sortant Emmanuel Macron (La République en Marche / Renaissance), soutenu par les classes moyennes supérieures urbaines, les cadres, et une large fraction des électeurs retraités ;
-2. Un **pôle nationaliste et populiste de droite**, mené par Marine Le Pen (Rassemblement National), fortement ancré dans les territoires ouvriers, périurbains et ruraux fragilisés par les mutations industrielles ;
-3. Un **pôle de gauche radicale et écologiste**, porté par Jean-Luc Mélenchon (La France Insoumise), obtenant des scores élevés dans les cœurs métropolitains denses et les banlieues populaires diversifiées.
+Ces fortes différences d’une région à l’autre posent la question de la façon dont le vote s’organise dans l’espace. Ainsi, nous nous demanderons: **Quels facteurs influencent le taux de votes pour Emmanuel Macron en 2022, par département de France métropolitaine ?**
 
-Au premier tour du 10 avril 2022, Emmanuel Macron arrive en tête avec 27,85 % des suffrages exprimés au niveau national (soit 9 783 058 voix). Néanmoins, cette moyenne nationale masque de profondes disparités spatiales. Si le candidat sortant enregistre des performances remarquables dans l'Ouest de la France (Bretagne, Pays de la Loire), dans les grandes métropoles régionales et en Île-de-France (dépassant 35 % voire 40 % des voix dans certains départements de l'Ouest et à Paris), il essuie des scores très faibles dans le quart Nord-Est désindustrialisé, dans la vallée du Rhône, sur le pourtour méditerranéen et dans certains départements de la diagonale rurale (où son score descend sous la barre des 20 % à 22 %).
+Dans un premier temps, nous présenterons le cadre méthodologique de notre analyse ainsi que la définition de nos variables. Dans un second temps, nous analyserons les statistiques descriptives afin de mieux comprendre nos données. Nous construirons ensuite [modèle(s)] et en analyserons les résultats. Enfin, nous conclurons par une discussion des limites [du/des modèle(s)] et des perspectives d’amélioration possibles.
 
-Ces écarts géographiques majeurs posent avec acuité la question de la structuration spatiale du vote. L'observation des cartes électorales révèle d'emblée une forte contiguïté des comportements électoraux : les zones de force d'Emmanuel Macron ne sont pas disséminées de manière aléatoire sur le territoire national, mais forment des grappes territoriales (*clusters*) remarquablement homogènes.
+# Cadre méthodologique et sources des données
 
-## Problématique centrale
+$Macron\_EXP = \beta_0 + \beta_1 ldens_{i} + \beta_2 pauvrete_{i} + \beta_3 part\_res\_principales_{i} \\ + \beta_4 nv\_k_{i} + \beta_5 vieillissement_{i} + \beta_6 logements\_vacants_{i} \\  + \beta_7 suroccupation_{i} + \beta_8 cadres\_pct_{i} + \beta_9 activite_{i} \\ + \beta_{10} proprietaires + \beta_{11} natalite_{i} + \beta_{12} moins\_25_{i} +\varepsilon_i$
 
-Face à ce constat, le présent projet répond à la problématique suivante :
+Notre modèle de régression linéaire multiple ci-dessus permet de mesurer l'effet de plusieurs variables socio-économiques sur le taux de votes pour Emmanuel Macron. 
 
-> **Quels sont les déterminants démographiques, économiques et territoriaux du vote pour Emmanuel Macron au premier tour de l'élection présidentielle de 2022, et dans quelle mesure ce vote est-il structuré par des effets d'interdépendance et de débordement spatial entre départements ?**
+Nous avons récupéré nos données socio-économiques sur le site des statistiques locales de l'INSEE et nos données éléctorales sur le site de gouvernement français.
+Les individus sont l'ensemble des départements français, hors Corse et départements et territoires d'outre-mer (DROM-COM), exclus du champ de notre étude pour des raisons méthodologiques (isolement géographique qui complique l'analyse spatiale). Cela représente 95 départements. 
 
-Cette problématique se décompose en plusieurs sous-questions de recherche :
-* Les caractéristiques socio-économiques locales (richesse, pauvreté, chômage, niveau de qualification, structure par âge) suffisent-elles à expliquer les écarts de score observés ?
-* Existe-t-il une autocorrélation spatiale significative dans le vote et dans les variables explicatives ?
-* Les départements voisins s'influencent-ils mutuellement (débordement endogène du comportement électoral, effet d'imitation ou de climat politique régional) ?
-* Les caractéristiques des voisins ont-elles un effet propre sur le vote local (externalités spatiales exogènes) ?
-* Quel modèle d'économétrie spatiale (SDM, SAR, SEM, SLX, SDEM ou SAC) offre la meilleure représentation des mécanismes territoriaux sous-jacents ?
 
-## Hypothèses théoriques
+##### Table 1 : Définition des variables {.unnumbered}
 
-S'appuyant sur les travaux contemporains de sociologie électorale et d'économie géographique (Guilluy, 2014 ; Fourquet, 2019 ; Algan et al., 2018), nous formulons cinq hypothèses théoriques fondamentales :
-
-* **Hypothèse 1 (Capital humain et statut professionnel - Le « bloc bourgeois ») :** Le vote Macron est positivement associé à la proportion de cadres et de professions intellectuelles supérieures, symboles des catégories intégrées à l'économie mondialisée de la connaissance.
-* **Hypothèse 2 (Précarité, pauvreté et sentiment de déclassement) :** Les territoires les plus durement frappés par la pauvreté monétaire et la précarité sanctionnent le président sortant, privilégiant les votes contestataires.
-* **Hypothèse 3 (Démographie et vieillissement) :** L'électorat d'Emmanuel Macron bénéficie traditionnellement d'une surreprésentation marquée chez les électeurs âgés et retraités, attachés à la stabilité institutionnelle et aux garanties de pouvoir d'achat des pensions. Nous anticipons une corrélation positive avec l'indice de vieillissement.
-* **Hypothèse 4 (Densité et structuration urbaine/rurale) :** Les zones à forte densité bénéficient de services publics, d'aménités et d'une dynamique économique favorable à la majorité présidentielle, tandis que les zones rurales et périurbaines isolées (« France périphérique ») lui sont plus hostiles.
-* **Hypothèse 5 (Interdépendance et débordements spatiaux) :** Le vote pour un candidat ne s'arrête pas aux frontières administratives départementales. Les dynamiques de bassin d'emploi, les médias régionaux et les réseaux d'influence créent une autocorrélation spatiale positive ($\rho > 0$), justifiant l'abandon des MCO classiques au profit de modèles spatiaux autoregressifs.
-
-# Cadre méthodologique et sources de données
-
-## Champ d'analyse et unité spatiale
-
-L'unité statistique retenue est le **département**. Le champ d'analyse est circonscrit à la **France métropolitaine, Corse comprise** ($n = 96$ départements).
-
-Les départements et territoires d'outre-mer (DROM-COM) ainsi que les votes des Français de l'étranger sont exclus du champ d'étude pour plusieurs raisons méthodologiques impératives :
-* Leur isolement géographique absolu brise la continuité territoriale nécessaire à la définition d'un graphe de contiguïté spatiale standard ;
-* Leurs contextes politiques et socio-économiques spécifiques (chômage structurellement très supérieur, structures démographiques divergentes) introduiraient des points aberrants extrêmes susceptibles de biaiser lourdement les estimateurs spatiaux.
-
-La Corse (Corse-du-Sud `2A` et Haute-Corse `2B`), bien qu'insulaire, est conservée dans l'échantillon. En contiguïté pure, les deux départements corses forment un sous-graphe connexe isolé du continent ; nous explorerons comment les matrices basées sur la distance permettent de raccorder l'ensemble du territoire national.
-
-## Sources de données
-
-L'étude mobilise deux sources officielles de données :
-
-1. **Données électorales :** Résultats officiels du premier tour de l'élection présidentielle de 2022, issus du Ministère de l'Intérieur et compilés dans le fichier `Data/france-politique.fr-presidentielle-2022.xlsx` (feuille « Premier tour »).
-2. **Données socio-économiques et démographiques :** Données Insee issues de la base de statistiques locales, compilées dans `Data/donnees_sociaux_economiques_2023.csv`.
-
-## Définition et transformation des indicateurs
-
-La variable dépendante est notée **`Macron_EXP`** : part des suffrages exprimés obtenue par Emmanuel Macron au premier tour de l'élection présidentielle de 2022 (en pourcentage).
+| Code de la série | Définition | Unité | Source |
+|:---|----|:--:|---:|
+| Macron_EXP | Taux de Votes Exprimés pour Emmanuel Macron au 1er tour des éléctions 2022 | \% | data.gouv |
+| ldens | Logarithle de la densité de population = nombre d'habitants rapporté à la superficie en 2023 | habitants / km² | INSEE |
+| pauvrete | Proportion d'individus dont le niveau de vie est inférieur au seuil de pauvreté monétaire en 2023 | \% | INSEE |
+| part_res_principales | Part des logements principaux dans le total des logements en 2023 | \% | INSEE |
+| nv_k | Niveau de vie/1000 = Médiane du revenu disponible des ménages, divisé par le nombre d'unités de consommations des ménages en 2023/1000 | Euros annuels | INSEE |
+| vieillissement | Rapport de la population des 65 ans et plus sur celle des moins de 20 ans en 2023 | \% | INSEE |
+| PartLogementsVacants | Rapport entre le nombre de logements innocupés et le nombre total de logements en 2023 | \% | INSEE |
+| suroccupation | Part des résidences principales en 2023 en suroccupation accentuée :  il manque 2 pièces ou plus par rapport à la norme théorique correspondant à la composition du ménage qui l’occupe | \% | INSEE |
+| cadres_pct | Part des cadres et professions intellectuels supérieurs dans la population des 15 ans ou plus en 2023 | \% | INSEE |
+| activite |  Rapport entre le nombre d'actifs (personnes en emploi et chômeurs) et l'ensemble de la population de 2023 | \% | INSEE |
+| proprietaires | Part des résidences principales occupées par un ménage propriétaire sur l'ensemble des résidences principales en 2023 | \% | INSEE | 
+| natalite | Rapport entre le nombre de naissances vivantes et la population totale moyenne en 2025 | \% | INSEE | 
+| moins_25 | Pourcentage d'individus âgés de moins de 25 ans (de 0 à 24 ans révolus) dans la population totale en 2023 | \% | INSEE | 
 
 Les variables explicatives initialement fournies dans le fichier socio-économique couvrent 14 indicateurs. Pour éviter les pièges méthodologiques classiques en économétrie spatiale, plusieurs transformations sont appliquées :
 
-* **Normalisation des variables d'effectif :** Les variables exprimées en valeur absolue (effectif de cadres, population totale, nombre d'inscrits) dépendent mécaniquement de la taille démographique du département. Inclure à la fois la population et l'effectif de cadres crée une colinéarité quasi-parfaite ($r > 0,98$). Nous construisons ainsi le ratio **`cadres_pct`**, représentant la part des cadres et professions intellectuelles supérieures dans la population municipale (en %).
-* **Transformation logarithmique de la densité :** La densité de population présente une asymétrie extrême (allant de 15 hab/km² en Lozère à plus de 20 000 hab/km² à Paris). Nous utilisons la transformation logarithmique **`ldens = log(densite)`** pour linéariser la relation et stabiliser la variance.
-* **Changement d'échelle du revenu :** Le niveau de vie médian est divisé par 1 000 (**`nv_k`**) afin d'obtenir des coefficients de régression immédiatement interprétables en milliers d'euros.
-* **Exclusion des variables de taille globale :** Les variables `population` et `inscrits_2022` sont écartées des régressions économétriques car elles mesurent la dimension de l'unité et non des caractéristiques structurelles des habitants.
+* Normalisation des variables d'effectif : L'effectif de cadres dépendant mécaniquement de la taille démographique du département, il a été converti en pourcentage de la population municipale
+* Transformation logarithmique de la densité : La densité de population présente une asymétrie extrême (allant de 15 hab/km² en Lozère à plus de 20 000 hab/km² à Paris). Nous utilisons la transformation logarithmique `ldens = log(densite)` pour linéariser la relation et stabiliser la variance.
+* Changement d'échelle du revenu : Le niveau de vie médian est divisé par 1 000 (`nv_k`) afin d'obtenir des coefficients de régression immédiatement interprétables en milliers d'euros.
+* Exclusion des variables de taille globale : Les variables `population` et `inscrits_2022` sont écartées des régressions économétriques car elles mesurent la dimension de l'unité et non des caractéristiques structurelles des habitants.
 
-```{r import-nettoyage}
+```{r import-nettoyage, include=FALSE}
 # 1. Lecture des résultats électoraux
 election_brut <- read_excel("Data/france-politique.fr-presidentielle-2022.xlsx", sheet = "Premier tour")
 election <- election_brut %>%
@@ -139,38 +116,34 @@ eco[vars_num] <- lapply(eco[vars_num], function(x) {
   as.numeric(gsub(",", ".", gsub(" ", "", x, fixed = TRUE), fixed = TRUE))
 })
 
-# 3. Restriction métropolitaine (96 départements)
-codes_metro <- c(sprintf("%02d", 1:19), "2A", "2B", sprintf("%02d", 21:95))
+# 3. Restriction métropolitaine et Corse (94 départements)
+codes_metro <- c(sprintf("%02d", 1:19), sprintf("%02d", 21:95))
 donnees <- inner_join(filter(eco, code_dep %in% codes_metro), election, by = "code_dep") %>%
   filter(!is.na(Macron_EXP)) %>%
   arrange(code_dep)
+```
 
-# 4. Fond de carte sf (package maps)
+# Analyse descriptive univariée et distribution spatiale
+
+## Statistiques descriptives univariées
+
+```{r carte, include=FALSE}
 norm_nom <- function(x) gsub("[^a-z0-9]", "", tolower(iconv(x, to = "ASCII//TRANSLIT")))
 
 carte <- st_as_sf(maps::map("france", plot = FALSE, fill = TRUE)) %>%
   mutate(cle = norm_nom(ID)) %>%
   left_join(mutate(donnees, cle = norm_nom(departement)), by = "cle") %>%
+  filter(!is.na(code_dep)) %>%
   st_transform(2154) %>%
   arrange(code_dep) %>%
   mutate(cadres_pct = cadres / population * 100,
          ldens = log(densite),
          nv_k = niveau_vie / 1000)
 
-stopifnot(nrow(carte) == 96, !anyNA(carte$Macron_EXP))
+stopifnot(nrow(carte) == 94, !anyNA(carte$Macron_EXP))
 rownames(carte) <- carte$code_dep
 centroides <- st_centroid(st_geometry(carte))
 ```
-
-La fusion aboutit à un échantillon parfait de **`r nrow(carte)` départements métropolitains**, sans aucune donnée manquante.
-
-## Précautions méthodologiques et limites épistémologiques
-
-Avant de débuter l'analyse, trois limites méthodologiques majeures doivent être explicitées :
-
-1. **L'erreur écologique (Robinson, 1950) :** Les résultats obtenus au niveau agrégé des départements mesurent des associations territoriales et ne peuvent pas être directement transposés à des comportements électoraux individuels. Constater qu'un département ayant un fort taux de pauvreté vote moins pour Macron ne prouve pas que chaque électeur pauvre rejette Macron.
-2. **Le problème des unités spatiales modifiables (MAUP - Openshaw, 1984) :** Le découpage départemental est le produit de l'histoire administrative française et regroupe des bassins de vie hétérogènes. Une agrégation à l'échelle des communes ou des zones d'emploi pourrait modifier légèrement l'amplitude des coefficients.
-3. **Le décalage temporel :** La majorité des indicateurs socio-économiques sont millésimés 2023 (et 2025 pour la natalité), tandis que le vote date d'avril 2022. Bien que les structures démographiques et économiques départementales évoluent très lentement, cette postériorité interdit formellement d'affirmer une causalité stricte au sens temporel.
 
 # Analyse descriptive univariée et distribution spatiale
 
