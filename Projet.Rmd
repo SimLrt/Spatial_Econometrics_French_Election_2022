@@ -26,6 +26,8 @@ library(spatialreg)
 library(lmtest)
 library(RColorBrewer)
 library(scales)
+library(geodata)
+library(stringr)
 set.seed(2022)
 setwd(dirname(rstudioapi::getSourceEditorContext()$path))
 ```
@@ -33,7 +35,7 @@ setwd(dirname(rstudioapi::getSourceEditorContext()$path))
 # Introduction
 
 L’élection présidentielle française de 2022 a eu lieu dans un contexte inhabituel : le pays sortait peu à peu de la crise du Covid-19, et les prix de l’énergie s’envolaient à cause de la guerre en Ukraine, commencée quelques semaines plus tôt.
-
+  
 Au premier tour, le 10 avril 2022, Emmanuel Macron arrive en tête avec 27,85 % des voix. Mais ce chiffre cache de grandes disparités selon les régions. Le président sortant fait de très bons scores dans l’Ouest (Bretagne, Pays de la Loire), dans les grandes villes et en Île-de-France. Il dépasse 35 %, voire 40 %, dans certains départements de l’Ouest et à Paris. À l’inverse, il obtient de très faibles résultats dans le quart nord-est, où l’industrie a reculé, dans la vallée du Rhône, sur le littoral méditerranéen et dans certains départements ruraux de la « diagonale du vide », où il tombe sous les 20 %.
 
 Ces fortes différences d’une région à l’autre posent la question de la façon dont le vote s’organise dans l’espace. Ainsi, nous nous demanderons: **Quels facteurs influencent le taux de votes pour Emmanuel Macron en 2022, par département de France métropolitaine ?**
@@ -46,31 +48,31 @@ $Macron\_EXP = \beta_0 + \beta_1 ldens_{i} + \beta_2 pauvrete_{i} + \beta_3 part
 
 Notre modèle de régression linéaire multiple ci-dessus permet de mesurer l'effet de plusieurs variables socio-économiques sur le taux de votes pour Emmanuel Macron. 
 
-Nous avons récupéré nos données socio-économiques sur le site des statistiques locales de l'INSEE et nos données éléctorales sur le site de gouvernement français.
-Les individus sont l'ensemble des départements français, hors Corse et départements et territoires d'outre-mer (DROM-COM), exclus du champ de notre étude pour des raisons méthodologiques (isolement géographique qui complique l'analyse spatiale). Cela représente 95 départements. 
+Nous avons récupéré nos données socio-économiques sur le site des statistiques locales de l'INSEE et nos données électorales sur le site du gouvernement français.
+Les individus sont l'ensemble des départements français métropolitains continentaux, hors Corse et départements et territoires d'outre-mer (DROM-COM), exclus du champ de notre étude pour des raisons méthodologiques (isolement géographique qui complique l'analyse spatiale). Cela représente 94 départements. 
 
 
 ##### Table 1 : Définition des variables {.unnumbered}
 
 | Code de la série | Définition | Unité | Source |
 |:---|----|:--:|---:|
-| Macron_EXP | Taux de Votes Exprimés pour Emmanuel Macron au 1er tour des éléctions 2022 | \% | data.gouv |
-| ldens | Logarithle de la densité de population = nombre d'habitants rapporté à la superficie en 2023 | habitants / km² | INSEE |
+| Macron_EXP | Taux de Votes Exprimés pour Emmanuel Macron au 1er tour des élections 2022 | \% | data.gouv |
+| ldens | Logarithme de la densité de population = nombre d'habitants rapporté à la superficie en 2023 | habitants / km² | INSEE |
 | pauvrete | Proportion d'individus dont le niveau de vie est inférieur au seuil de pauvreté monétaire en 2023 | \% | INSEE |
 | part_res_principales | Part des logements principaux dans le total des logements en 2023 | \% | INSEE |
 | nv_k | Niveau de vie/1000 = Médiane du revenu disponible des ménages, divisé par le nombre d'unités de consommations des ménages en 2023/1000 | Euros annuels | INSEE |
 | vieillissement | Rapport de la population des 65 ans et plus sur celle des moins de 20 ans en 2023 | \% | INSEE |
-| PartLogementsVacants | Rapport entre le nombre de logements innocupés et le nombre total de logements en 2023 | \% | INSEE |
-| suroccupation | Part des résidences principales en 2023 en suroccupation accentuée :  il manque 2 pièces ou plus par rapport à la norme théorique correspondant à la composition du ménage qui l’occupe | \% | INSEE |
-| cadres_pct | Part des cadres et professions intellectuels supérieurs dans la population des 15 ans ou plus en 2023 | \% | INSEE |
-| activite |  Rapport entre le nombre d'actifs (personnes en emploi et chômeurs) et l'ensemble de la population de 2023 | \% | INSEE |
+| logements_vacants | Rapport entre le nombre de logements inoccupés et le nombre total de logements en 2023 | \% | INSEE |
+| suroccupation | Part des résidences principales en 2023 en suroccupation accentuée : il manque 2 pièces ou plus par rapport à la norme théorique correspondant à la composition du ménage qui l’occupe | \% | INSEE |
+| cadres_pct | Part des cadres et professions intellectuelles supérieures dans la population des 15 ans ou plus en 2023 | \% | INSEE |
+| activite | Rapport entre le nombre d'actifs (personnes en emploi et chômeurs) et l'ensemble de la population de 2023 | \% | INSEE |
 | proprietaires | Part des résidences principales occupées par un ménage propriétaire sur l'ensemble des résidences principales en 2023 | \% | INSEE | 
 | natalite | Rapport entre le nombre de naissances vivantes et la population totale moyenne en 2025 | \% | INSEE | 
 | moins_25 | Pourcentage d'individus âgés de moins de 25 ans (de 0 à 24 ans révolus) dans la population totale en 2023 | \% | INSEE | 
 
 Les variables explicatives initialement fournies dans le fichier socio-économique couvrent 14 indicateurs. Pour éviter les pièges méthodologiques classiques en économétrie spatiale, plusieurs transformations sont appliquées :
 
-* Normalisation des variables d'effectif : L'effectif de cadres dépendant mécaniquement de la taille démographique du département, il a été converti en pourcentage de la population municipale
+* Normalisation des variables d'effectif : L'effectif de cadres dépendant mécaniquement de la taille démographique du département, il a été converti en pourcentage de la population municipale.
 * Transformation logarithmique de la densité : La densité de population présente une asymétrie extrême (allant de 15 hab/km² en Lozère à plus de 20 000 hab/km² à Paris). Nous utilisons la transformation logarithmique `ldens = log(densite)` pour linéariser la relation et stabiliser la variance.
 * Changement d'échelle du revenu : Le niveau de vie médian est divisé par 1 000 (`nv_k`) afin d'obtenir des coefficients de régression immédiatement interprétables en milliers d'euros.
 * Exclusion des variables de taille globale : Les variables `population` et `inscrits_2022` sont écartées des régressions économétriques car elles mesurent la dimension de l'unité et non des caractéristiques structurelles des habitants.
@@ -116,24 +118,40 @@ eco[vars_num] <- lapply(eco[vars_num], function(x) {
   as.numeric(gsub(",", ".", gsub(" ", "", x, fixed = TRUE), fixed = TRUE))
 })
 
-# 3. Restriction métropolitaine et Corse (94 départements)
+# 3. Restriction métropolitaine continentale (94 départements)
 codes_metro <- c(sprintf("%02d", 1:19), sprintf("%02d", 21:95))
 donnees <- inner_join(filter(eco, code_dep %in% codes_metro), election, by = "code_dep") %>%
   filter(!is.na(Macron_EXP)) %>%
   arrange(code_dep)
 ```
 
-# Analyse descriptive univariée et distribution spatiale
+# Statistiques descriptives
 
-## Statistiques descriptives univariées
+## Statistiques descriptives classiques
+
+### Distribution univariée et tableau récapitulatif
 
 ```{r carte, include=FALSE}
-norm_nom <- function(x) gsub("[^a-z0-9]", "", tolower(iconv(x, to = "ASCII//TRANSLIT")))
+# Lecture des contours des départements au format SpatVector
+CarteFR <- gadm(country = "FRA", level = 2, path = tempdir())
 
-carte <- st_as_sf(maps::map("france", plot = FALSE, fill = TRUE)) %>%
-  mutate(cle = norm_nom(ID)) %>%
-  left_join(mutate(donnees, cle = norm_nom(departement)), by = "cle") %>%
-  filter(!is.na(code_dep)) %>%
+# Conversion du SpatVector en objet sf
+CarteFR <- sf::st_as_sf(CarteFR, "Spatial")
+
+# Harmonisation du code département (2 caractères) pour la jointure
+for (i in 1:nrow(donnees)) {
+  if (str_length(donnees$code_dep[i]) == 1) {
+    donnees$code_dep[i] <- str_c("0", donnees$code_dep[i], sep = "")
+  }
+}
+
+# Fusion des contours et des données
+CarteFR$code_dep <- CarteFR$CC_2
+carte <- left_join(CarteFR, donnees, by = "code_dep")
+
+# Restriction aux départements du champ d'étude (suppression de la Corse, des DROM-COM et des NA)
+carte <- carte %>%
+  filter(!is.na(Macron_EXP)) %>%
   st_transform(2154) %>%
   arrange(code_dep) %>%
   mutate(cadres_pct = cadres / population * 100,
@@ -145,23 +163,15 @@ rownames(carte) <- carte$code_dep
 centroides <- st_centroid(st_geometry(carte))
 ```
 
-# Analyse descriptive univariée et distribution spatiale
-
-## Statistiques descriptives univariées
-
-Le tableau ci-dessous synthétise la distribution de l'ensemble des variables de l'étude à travers les 96 départements métropolitains :
-
-```{r stats-desc-tableau}
-vars_desc <- c("Macron_EXP", "pauvrete", "densite", "ldens", "niveau_vie", "nv_k",
-               "vieillissement", "cadres_pct", "activite", "proprietaires",
-               "part_res_principales", "logements_vacants", "suroccupation",
-               "natalite", "moins_25")
+##### Table 2 : Statistiques descriptives des variables {.unnumbered}
+```{r stats-desc-tableau, echo = FALSE}
+vars_desc <- c("Macron_EXP", "pauvrete", "ldens", "nv_k", "vieillissement",
+               "cadres_pct", "activite", "proprietaires", "part_res_principales",
+               "logements_vacants", "suroccupation", "natalite", "moins_25")
 
 labels_desc <- c(Macron_EXP = "Score Macron (% exprimés)",
                  pauvrete = "Taux de pauvreté (%)",
-                 densite = "Densité brute (hab/km²)",
                  ldens = "Log(Densité)",
-                 niveau_vie = "Niveau de vie médian (€)",
                  nv_k = "Niveau de vie (k€)",
                  vieillissement = "Indice de vieillissement",
                  cadres_pct = "Part des cadres (% pop)",
@@ -170,7 +180,7 @@ labels_desc <- c(Macron_EXP = "Score Macron (% exprimés)",
                  part_res_principales = "Résidences principales (%)",
                  logements_vacants = "Logements vacants (%)",
                  suroccupation = "Suroccupation accentuée (%)",
-                 natalite = "Taux de natalité (‰)",
+                 natalite = "Taux de natalité (%)",
                  moins_25 = "Part des moins de 25 ans (%)")
 
 tableau_desc <- carte %>%
@@ -178,97 +188,53 @@ tableau_desc <- carte %>%
   select(all_of(vars_desc)) %>%
   pivot_longer(everything(), names_to = "Variable", values_to = "Valeur") %>%
   group_by(Variable) %>%
-  summarise(N = n(),
-            Moyenne = mean(Valeur, na.rm = TRUE),
-            Écart_Type = sd(Valeur, na.rm = TRUE),
-            Minimum = min(Valeur, na.rm = TRUE),
-            Q1 = quantile(Valeur, 0.25, na.rm = TRUE),
-            Médiane = median(Valeur, na.rm = TRUE),
-            Q3 = quantile(Valeur, 0.75, na.rm = TRUE),
-            Maximum = max(Valeur, na.rm = TRUE),
-            Asymétrie = mean(((Valeur - mean(Valeur))/sd(Valeur))^3, na.rm=TRUE),
+  summarise(Moyenne = mean(Valeur, na.rm = TRUE),
+            Ecart_type = sd(Valeur, na.rm = TRUE),
+            Min = min(Valeur, na.rm = TRUE),
+            Mediane = median(Valeur, na.rm = TRUE),
+            Max = max(Valeur, na.rm = TRUE),
             .groups = "drop") %>%
-  mutate(Nom = ifelse(Variable %in% names(labels_desc), labels_desc[Variable], Variable)) %>%
-  select(Nom, Moyenne, Écart_Type, Minimum, Q1, Médiane, Q3, Maximum, Asymétrie)
+  mutate(Variable = ifelse(Variable %in% names(labels_desc), labels_desc[Variable], Variable))
 
-kable(tableau_desc, digits = 2, caption = "Tableau 1 : Statistiques descriptives univariées (96 départements métropolitains)")
+kable(tableau_desc, digits = 2)
 ```
+Variable expliquée (Tx de vote Macron) : Sur les 94 départements étudiés, le score moyen est de 26,89 %, très proche de la médiane (26,88 %). Les scores vont de 19,71 % à 37,11 %, avec une dispersion modérée (écart-type de 3,90 points).
 
-### Analyse de la distribution du vote Macron
+Variables explicatives : Certaines variables sont assez homogènes d'un département à l'autre, comme le taux d'activité (écart-type de 1,75) ou le taux de natalité (1,51). D'autres montrent de forts écarts entre départements, comme l'indice de vieillissement (de 44,30 à 180,30), la part des propriétaires (de 33,20 % à 73,00 %) ou la part des cadres (avec un maximum à 28,34 % qui tire la moyenne à 7,28 % au-dessus de la médiane à 6,11 %).
 
-La variable dépendante `Macron_EXP` présente une moyenne non pondérée de **`r round(mean(carte$Macron_EXP), 2)` %**, avec un écart-type de **`r round(sd(carte$Macron_EXP), 2)` points**. La distribution s'étend d'un minimum de **`r round(min(carte$Macron_EXP), 2)` %** (département de la Corse-du-Sud, suivi de la Haute-Corse et de l'Aisne) à un maximum de **`r round(max(carte$Macron_EXP), 2)` %** (département de Paris, suivi des Hauts-de-Seine et de la Mayenne).
-
-```{r graphique-distribution-vote, fig.width=10, fig.height=4.5}
-p_box <- ggplot(carte, aes(y = Macron_EXP)) +
-  geom_boxplot(fill = "#3182bd", color = "#08519c", alpha = 0.7, width = 0.4) +
-  geom_jitter(aes(x = 0), width = 0.1, color = "#08306b", alpha = 0.5, size = 1.8) +
-  labs(title = "Boîte à moustaches", y = "Score d'Emmanuel Macron (%)", x = "") +
-  theme_minimal() +
-  theme(axis.text.x = element_blank())
-
-p_hist <- ggplot(carte, aes(x = Macron_EXP)) +
-  geom_histogram(aes(y = after_stat(density)), binwidth = 2, fill = "#3182bd", color = "white", alpha = 0.7) +
-  geom_density(color = "#de2d26", linewidth = 1.1) +
-  geom_vline(xintercept = mean(carte$Macron_EXP), linetype = "dashed", color = "black", linewidth = 0.8) +
-  labs(title = "Histogramme et densité de noyau", x = "Score d'Emmanuel Macron (%)", y = "Densité") +
+##### Graphique 1 : Histogramme du score d'Emmanuel Macron {.unnumbered}
+```{r graphique-distribution-vote, fig.width=9, fig.height=4, echo=FALSE}
+ggplot(carte, aes(x = Macron_EXP)) +
+  geom_histogram(bins = 15, fill = "mediumslateblue", color = "white") +
+  labs(x = "Score d'Emmanuel Macron (%)", y = "Nombre de départements") +
   theme_minimal()
-
-gridExtra::grid.arrange(p_box, p_hist, ncol = 2, top = "Graphique 1 : Distribution du vote Emmanuel Macron au 1er tour de 2022")
 ```
+Sur cet histogramme, on remarque que la distribution est globalement centrée autour de 26%, avec la majorité des départements situés entre 23 % et 29 %. La distribution est asymmétrique à droite: on observe un léger étalement vers la droite. En effet, quelques départements dépassent 34–35 %, tandis que très peu descendent sous 20 %.
 
-La distribution est unimodale, relativement symétrique autour de 27-28 %, avec une légère traîne vers les valeurs élevées correspondant aux métropoles franciliennes.
+### Corrélations et relations bivariées
 
-## Cartographie de la géographie électorale et territoriale
+##### Graphique 2 : Matrice de corrélation linéaire {.unnumbered}
+```{r corrplot-classique, fig.width=8.5, fig.height=7.5, echo=FALSE}
+vars_mat_corr <- c("Macron_EXP", "pauvrete", "ldens", "cadres_pct", "nv_k",
+                   "vieillissement", "proprietaires", "activite", "logements_vacants",
+                   "suroccupation", "natalite", "moins_25", "part_res_principales")
 
-Visualisons la géographie électorale et les caractéristiques structurelles majeures :
+mat_cor_pearson <- cor(carte %>% st_drop_geometry() %>% select(all_of(vars_mat_corr)),
+                       use = "pairwise.complete.obs")
 
-```{r cartes-electorales, fig.width=10, fig.height=8}
-c1 <- ggplot(carte) +
-  geom_sf(aes(fill = Macron_EXP), color = "white", linewidth = 0.15) +
-  scale_fill_viridis_c(option = "viridis", direction = 1, name = "Vote Macron (%)") +
-  labs(title = "Vote Emmanuel Macron (1er tour 2022)") +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5))
-
-c2 <- ggplot(carte) +
-  geom_sf(aes(fill = pauvrete), color = "white", linewidth = 0.15) +
-  scale_fill_viridis_c(option = "magma", direction = -1, name = "Pauvreté (%)") +
-  labs(title = "Taux de pauvreté (2023)") +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5))
-
-c3 <- ggplot(carte) +
-  geom_sf(aes(fill = cadres_pct), color = "white", linewidth = 0.15) +
-  scale_fill_viridis_c(option = "plasma", direction = 1, name = "Cadres (% pop)") +
-  labs(title = "Part des cadres (2023)") +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5))
-
-c4 <- ggplot(carte) +
-  geom_sf(aes(fill = ldens), color = "white", linewidth = 0.15) +
-  scale_fill_viridis_c(option = "cividis", direction = 1, name = "Log(Densité)") +
-  labs(title = "Densité de population (log)") +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5))
-
-gridExtra::grid.arrange(c1, c2, c3, c4, ncol = 2)
+corrplot(mat_cor_pearson, method = "color", type = "upper", order = "hclust",
+         tl.col = "black", tl.srt = 45, tl.cex = 0.8,
+         addCoef.col = "black", number.cex = 0.6, mar = c(0, 0, 1, 0))
 ```
+Le taux de vote pour Macron est nettement corrélé négativement avec la pauvreté (-0,66), et positivement avec le niveau de vie (+0,61), le taux d'activité (+0,52), la part des cadres (+0,46) et le log de la densité (+0,32).
 
-**Constats visuels immédiats :**
-* Le vote Macron présente une concentration remarquable sur la façade atlantique et l'Ouest armoricain (Bretagne, Pays de la Loire, Manche), traditionnellement modérés, catholiques sociaux et économiquement dynamiques.
-* À l'inverse, une vaste zone de sous-performance s'étend sur le Nord-Est minier et métallurgique (Hauts-de-France, Ardennes), les contreforts orientaux et le pourtour méditerranéen.
-* La pauvreté est très forte dans le Nord, le Sud méditerranéen et la Seine-Saint-Denis, zones de relative faiblesse pour Macron.
+Pour les variables explicatives, certaines variables sont très liées entre elles, par exemple moins_25 et vieillissement (-0,97), ldens et proprietaires (-0,85), ldens et natalite (+0,82), ou encore cadres_pct et nv_k (+0,81). Cela annonce des risques de colinéarité à surveiller, et on ne gardera probablement pas toutes ces variables redondantes dans le modèle final (par exemple moins_25 ou nv_k, qui font doublon avec vieillissement ou cadres_pct).
 
-# Analyse descriptive bivariée et matrices de corrélation classiques
-
-## Nuages de points et associations linéaires bivariées
-
-Examinons les relations linéaires entre le score de Macron et ses potentiels déterminants :
-
-```{r nuages-points, fig.width=10, fig.height=6.5}
+##### Graphique 3 : Nuages de points avec le taux de vote pour Macron {.unnumbered}
+```{r nuages-points, fig.width=9.5, fig.height=6, echo=FALSE}
 facteurs_cles <- c("pauvrete", "ldens", "cadres_pct", "vieillissement", "proprietaires", "activite")
 labels_cles <- c(pauvrete = "Taux de pauvreté (%)",
-                 ldens = "Log(Densité de population)",
+                 ldens = "Log(Densité)",
                  cadres_pct = "Part des cadres (%)",
                  vieillissement = "Indice de vieillissement",
                  proprietaires = "Part des propriétaires (%)",
@@ -278,541 +244,231 @@ df_nuages <- carte %>%
   st_drop_geometry() %>%
   select(Macron_EXP, all_of(facteurs_cles)) %>%
   pivot_longer(-Macron_EXP, names_to = "Facteur", values_to = "Valeur") %>%
-  mutate(Facteur_Label = factor(Facteur, levels = facteurs_cles, labels = labels_cles[facteurs_cles]))
+  mutate(Facteur = factor(Facteur, levels = facteurs_cles, labels = labels_cles[facteurs_cles]))
 
 ggplot(df_nuages, aes(x = Valeur, y = Macron_EXP)) +
   geom_point(color = "#2b5c8f", alpha = 0.75, size = 1.8) +
-  geom_smooth(method = "lm", formula = y ~ x, color = "#d95f02", fill = "#fee6ce", linewidth = 1) +
-  facet_wrap(~ Facteur_Label, scales = "free_x", ncol = 3) +
-  labs(title = "Graphique 2 : Corrélations bivariées avec le vote Emmanuel Macron",
-       y = "Score Macron (% exprimés)", x = "Valeur du déterminant socio-économique") +
-  theme_minimal() +
-  theme(strip.text = element_text(face = "bold", size = 9))
+  geom_smooth(method = "lm", formula = y ~ x, color = "#d95f02", se = FALSE) +
+  facet_wrap(~ Facteur, scales = "free_x", ncol = 3) +
+  labs(x = "", y = "Score Macron (%)") +
+  theme_minimal()
 ```
+Avec le taux de pauvreté, le nuage montre une forte pente descendante ce qui signifie que plus la pauvreté est élevée, plus le score baisse. Au contraire, on observe des pentes montantes avec le taux d'activité, la part des cadres et le log de la densité.
 
-Les nuages confirment :
-* Une relation négative très tranchée avec la **pauvreté** ($r \approx -0,66$) ;
-* Une relation positive modérée avec le **log de la densité** et la **part des cadres** ;
-* Une corrélation négative avec la **part des propriétaires** (le vote Macron étant plus fort en milieu urbain où la part de propriétaires est plus faible).
+Pour l'indice de vieillissement et la part des propriétaires, les points sont plus dispersés autour de la droite : la relation linéaire est plus faible.
 
-## Matrice de corrélation complète classique
+## Cartographie et matrices de voisinage
 
-```{r corrplot-classique, fig.width=9, fig.height=8}
-vars_mat_corr <- c("Macron_EXP", "pauvrete", "ldens", "cadres_pct", "nv_k",
-                   "vieillissement", "proprietaires", "activite", "logements_vacants",
-                   "suroccupation", "natalite", "moins_25", "part_res_principales")
+### Cartographie des variables clés
 
-mat_cor_pearson <- cor(carte %>% st_drop_geometry() %>% select(all_of(vars_mat_corr)), use = "pairwise.complete.obs")
+##### Graphique 4 : Répartition géographique du vote Macron et des principales variables {.unnumbered}
+```{r cartes-variables, fig.width=9.5, fig.height=7, echo=FALSE}
+c1 <- ggplot(carte) +
+  geom_sf(aes(fill = Macron_EXP), color = "white", linewidth = 0.15) +
+  scale_fill_viridis_c(name = "%") +
+  labs(title = "Vote Macron (%)") +
+  theme_void()
 
-corrplot(mat_cor_pearson, method = "color", type = "upper", order = "hclust",
-         tl.col = "black", tl.srt = 45, tl.cex = 0.8,
-         addCoef.col = "black", number.cex = 0.65,
-         col = colorRampPalette(c("#b2182b", "#fddbc7", "#ffffff", "#d1e5f0", "#2166ac"))(200),
-         title = "Graphique 3 : Matrice de corrélation linéaire de Pearson", mar = c(0, 0, 2, 0))
+c2 <- ggplot(carte) +
+  geom_sf(aes(fill = pauvrete), color = "white", linewidth = 0.15) +
+  scale_fill_viridis_c(option = "magma", direction = -1, name = "%") +
+  labs(title = "Pauvreté (%)") +
+  theme_void()
+
+c3 <- ggplot(carte) +
+  geom_sf(aes(fill = ldens), color = "white", linewidth = 0.15) +
+  scale_fill_viridis_c(option = "cividis", name = "Log") +
+  labs(title = "Log(Densité)") +
+  theme_void()
+
+c4 <- ggplot(carte) +
+  geom_sf(aes(fill = cadres_pct), color = "white", linewidth = 0.15) +
+  scale_fill_viridis_c(option = "plasma", name = "%") +
+  labs(title = "Part des cadres (%)") +
+  theme_void()
+
+gridExtra::grid.arrange(c1, c2, c3, c4, ncol = 2)
 ```
+Vote Macron (%) : On voit clairement une répartition en blocs régionaux : le % de vote est élevé dans tout l'Ouest et en Île-de-France, alors qu'il est nettement plus faible dans le Nord-Est et dans le Sud-Ouest.
 
-Ce diagnostic montre que certaines variables sont très fortement colinéaires entre elles : par exemple, le niveau de vie (`nv_k`) est corrélé à $-0,77$ avec la pauvreté et à $+0,78$ avec la part des cadres. L'indice de vieillissement est négativement corrélé à la part des moins de 25 ans ($-0,84$). Cette analyse prépare la sélection rigoureuse des régresseurs pour éviter la sur-paramétrisation dans les modèles spatiaux.
+Variables explicatives : La carte de la pauvreté est presque l'inverse de celle du vote Macron (forte pauvreté dans le Nord et le Sud, faible dans l'Ouest). À l'inverse, la densité et la part des cadres sont très concentrées en Île-de-France et dans les grands pôles urbains, là où Emmanuel Macron a fait aussi de bons scores.
 
-# Modélisation spatiale : matrices de connectivité et de poids $W$
+### Matrices de poids spatiaux (Queen et 4 plus proches voisins) et retard spatial
 
-## Principes de formalisation spatiale
+Nous retenons deux matrices standardisées en ligne (style = "W") : la matrice de contiguïté Queen et la matrice des 4 plus proches voisins.
 
-En économétrie spatiale, l'espace n'est pas une simple coordonnée euclidienne continue, mais une structure de relations mutuelles formellement résumée par une **matrice de poids spatiaux $W$** de dimension $n \times n$ ($96 \times 96$) :
-
-$$W = \begin{pmatrix}
-w_{11} & w_{12} & \cdots & w_{1n} \\
-w_{21} & w_{22} & \cdots & w_{2n} \\
-\vdots & \vdots & \ddots & \vdots \\
-w_{n1} & w_{n2} & \cdots & w_{nn}
-\end{pmatrix}$$
-
-Les hypothèses conventionnelles du cours sont respectées :
-1. **Diagonale nulle :** $w_{ii} = 0$, un département ne peut pas être son propre voisin (absence d'auto-influence directe).
-2. **Standardisation en ligne (style `"W"`) :** $\sum_{j=1}^n w_{ij} = 1$ pour tout $i$. La standardisation transforme le produit matriciel $Wy$ en une **moyenne pondérée du phénomène observé chez les voisins** :
-   $$(Wy)_i = \sum_{j=1}^n w_{ij} y_j$$
-3. Cette normalisation assure également que les valeurs propres de $W$ sont bornées supérieurement par 1, ce qui garantit la non-singularité de la matrice $(I - \rho W)$ pour toute valeur de $\rho \in ]1/\omega_{\min}, 1[$.
-
-## Construction comparée de 6 matrices de poids
-
-Pour évaluer la robustesse de nos résultats, nous construisons six matrices de voisinage représentatives des pratiques économétriques :
-
-1. **Queen (Reine) :** Voisinage de premier ordre par contiguïté frontière ou sommet partagé ($w_{ij}^* = 1$ si $i$ et $j$ se touchent).
-2. **Rook (Tour) :** Voisinage par contiguïté stricte d'un segment de frontière commun (longueur $>0$).
-3. **kNN-4 :** Les 4 plus proches voisins d'après la distance euclidienne entre centroïdes géographiques.
-4. **kNN-6 :** Les 6 plus proches voisins.
-5. **Distance critique seuil :** Tous les départements situés dans un rayon $d^*$, où $d^*$ est la plus petite distance garantissant qu'aucun département ne reste sans voisin ($d^* \approx 124,5$ km).
-6. **Distance inverse pondérée ($1/d_{ij}$) :** Dans un rayon de 250 km, les liens sont pondérés par l'inverse de la distance métrique séparant les chefs-lieux/centroïdes ($w_{ij}^* = 1/d_{ij}$).
-
-```{r construction-matrices-w}
+##### Table 3 : Caractéristiques des matrices de voisinage Queen et kNN-4 {.unnumbered}
+```{r matrices-queen-k4, echo=FALSE}
 nb_queen <- poly2nb(carte, queen = TRUE, row.names = carte$code_dep)
-nb_rook  <- poly2nb(carte, queen = FALSE, row.names = carte$code_dep)
 nb_k4    <- knn2nb(knearneigh(centroides, k = 4), row.names = carte$code_dep)
-nb_k6    <- knn2nb(knearneigh(centroides, k = 6), row.names = carte$code_dep)
-
-# Calcul du seuil critique
-d1 <- unlist(nbdists(knn2nb(knearneigh(centroides, k = 1)), centroides))
-d_crit <- max(d1)
-nb_seuil <- dnearneigh(centroides, 0, d_crit, row.names = carte$code_dep)
-
-# Distance inverse sur rayon de 250 km
-nb_inv <- dnearneigh(centroides, 0, 250000, row.names = carte$code_dep)
-dists_inv <- lapply(nbdists(nb_inv, centroides), function(d) 1 / (d / 1000))
 
 W_queen <- nb2listw(nb_queen, style = "W", zero.policy = TRUE)
-W_rook  <- nb2listw(nb_rook,  style = "W", zero.policy = TRUE)
 W_k4    <- nb2listw(nb_k4,    style = "W")
-W_k6    <- nb2listw(nb_k6,    style = "W")
-W_seuil <- nb2listw(nb_seuil, style = "W")
-W_inv   <- nb2listw(nb_inv, glist = dists_inv, style = "W")
 
-liste_structures <- list("Queen" = nb_queen, "Rook" = nb_rook, "kNN-4" = nb_k4,
-                        "kNN-6" = nb_k6, "Seuil distance" = nb_seuil, "Distance inverse (250km)" = nb_inv)
-
-resume_w <- do.call(rbind, lapply(names(liste_structures), function(nom) {
-  nb <- liste_structures[[nom]]
-  cartes_voisins <- card(nb)
-  data.frame(Structure = nom,
-             Liens_Totaux = sum(cartes_voisins),
-             Voisins_Moyens = round(mean(cartes_voisins), 2),
-             Min_Voisins = min(cartes_voisins),
-             Max_Voisins = max(cartes_voisins),
-             Sous_Graphes = n.comp.nb(nb)$nc,
-             Symetrique = is.symmetric.nb(nb, verbose = FALSE, force = TRUE),
-             check.names = FALSE)
-}))
-
-kable(resume_w, caption = "Tableau 2 : Propriétés topologiques comparées des matrices de poids spatiales")
+resume_w <- rbind(
+  data.frame(Matrice = "Queen",
+             Liens = sum(card(nb_queen)),
+             Voisins_moyens = round(mean(card(nb_queen)), 2),
+             Min_voisins = min(card(nb_queen)),
+             Max_voisins = max(card(nb_queen))),
+  data.frame(Matrice = "kNN-4",
+             Liens = sum(card(nb_k4)),
+             Voisins_moyens = round(mean(card(nb_k4)), 2),
+             Min_voisins = min(card(nb_k4)),
+             Max_voisins = max(card(nb_k4)))
+)
+kable(resume_w)
 ```
+Matrice Queen : Elle relie les départements qui partagent une frontière ou un sommet. On obtient 476 liens au total, soit 5,06 voisins en moyenne par département, avec des écarts selon la forme des départements (de 2 à 10 voisins).
 
-La contiguïté Queen compte 480 liens au total, avec une moyenne exacte de 5,0 voisins par département. Remarquons que les deux départements corses (2A et 2B) forment une composante connexe séparée du continent en contiguïté pure (`Sous_Graphes = 2`). En revanche, les matrices kNN et basées sur la distance intègrent la Corse au continent en identifiant leurs voisins littoraux méditerranéens (Var, Alpes-Maritimes, Bouches-du-Rhône), ce qui constitue un excellent test de robustesse.
+Matrice kNN-4 : Chaque département est relié exactement à ses 4 plus proches voisins (selon la distance entre leurs centres), ce qui donne 376 liens et une structure parfaitement régulière (min = 4, max = 4)
 
-## Représentation cartographique des graphes de voisinage
-
-```{r graphes-voisinage, fig.width=10, fig.height=8}
+##### Graphique 5 : Graphes de voisinage (Queen et Rook) {.unnumbered}
+```{r graphes-queen-rook, fig.width=9.5, fig.height=4.5, echo=FALSE}
 plot_graphe <- function(nb, titre) {
   lignes_sf <- st_as_sf(nb2lines(nb, coords = centroides, proj4string = st_crs(carte)$wkt))
   ggplot() +
     geom_sf(data = carte, fill = "grey95", color = "grey65", linewidth = 0.2) +
-    geom_sf(data = lignes_sf, color = "#e41a1c", linewidth = 0.35, alpha = 0.75) +
+    geom_sf(data = lignes_sf, color = "#e41a1c", linewidth = 0.35) +
     geom_sf(data = st_sf(geometry = centroides), color = "#08306b", size = 0.8) +
     labs(title = titre) +
-    theme_void() +
-    theme(plot.title = element_text(face = "bold", size = 10, hjust = 0.5))
+    theme_void()
 }
 
-g_q  <- plot_graphe(nb_queen, "Contiguïté Queen (5 voisins en moy.)")
-g_k4 <- plot_graphe(nb_k4, "k-NN (k = 4 plus proches voisins)")
-g_s  <- plot_graphe(nb_seuil, sprintf("Distance seuil (d = %.1f km)", d_crit/1000))
-g_inv<- plot_graphe(nb_inv, "Distance inverse (rayon 250 km)")
-
-gridExtra::grid.arrange(g_q, g_k4, g_s, g_inv, ncol = 2)
+gridExtra::grid.arrange(
+  plot_graphe(nb_queen, "Matrice Queen"),
+  plot_graphe(nb_k4, "Matrice k-NN (k = 4)"),
+  ncol = 2
+)
 ```
+Matrice Queen : Le réseau suit naturellement le découpage administratif : les départements du centre ont beaucoup de connexions, tandis que les départements côtiers ou frontaliers (comme le Finistère) en ont moins.
 
-## Représentation intégrale de la matrice de connectivité spatiale ($96 	imes 96$)
+Matrice kNN-4 : Le réseau est plus homogène sur tout le territoire, car même les départements situés en bordure de mer ou de frontière sont forcés d'avoir 4 voisins.
 
-Affichons l'intégralité de la matrice de connectivité spatiale $W$ sous forme de grille matricielle haute résolution. Pour rendre cette matrice parlante, les 96 départements sont classés par leur code géographique :
+##### Graphique 6 : Comparaison des boxplots du score observé et des retards spatiaux {.unnumbered}
+```{r spatial-lag-vote, fig.width=9.5, fig.height=4.5, echo=FALSE}
+carte$lag_macron_queen <- lag.listw(W_queen, carte$Macron_EXP, zero.policy = TRUE)
+carte$lag_macron_k4    <- lag.listw(W_k4,    carte$Macron_EXP)
 
-```{r heatmap-w-entiere, fig.width=10, fig.height=9.5}
-# Extraction de la matrice W dense
-W_dense <- nb2mat(nb_queen, style = "W", zero.policy = TRUE)
-dimnames(W_dense) <- list(carte$code_dep, carte$code_dep)
+df_lag <- carte %>%
+  st_drop_geometry() %>%
+  select(`Score observé (Y)` = Macron_EXP,
+         `Spatial lag Queen (W_queen Y)` = lag_macron_queen,
+         `Spatial lag kNN-4 (W_k4 Y)` = lag_macron_k4) %>%
+  pivot_longer(everything(), names_to = "Serie", values_to = "Score")
 
-df_w_long <- as.data.frame(as.table(W_dense))
-names(df_w_long) <- c("Dep_Origine", "Dep_Voisin", "Poids")
-df_w_long$Poids_Num <- as.numeric(df_w_long$Poids)
-
-ggplot(df_w_long, aes(x = Dep_Origine, y = Dep_Voisin, fill = Poids_Num)) +
-  geom_tile() +
-  scale_fill_gradient(low = "white", high = "#084594", name = "Poids standardisé
-(style W)") +
-  labs(title = "Graphique 4 : Matrice de connectivité spatiale W Queen (96 × 96)",
-       subtitle = "Chaque case colorée (i,j) représente l'interaction spatiale directe entre deux départements",
-       x = "Département i (Origine)", y = "Département j (Voisin)") +
+# Option 1 : Boxplots (boîtes à moustaches)
+p_box <- ggplot(df_lag, aes(x = Serie, y = Score, fill = Serie)) +
+  geom_boxplot(alpha = 0.75, show.legend = FALSE) +
+  scale_fill_brewer(palette = "Set2") +
+  labs(title = "Boîtes à moustaches", x = "", y = "Score Macron (%)") +
   theme_minimal() +
-  theme(axis.text.x = element_text(size = 4.5, angle = 90, vjust = 0.5, hjust = 1),
-        axis.text.y = element_text(size = 4.5),
-        panel.grid = element_blank(),
-        plot.title = element_text(face = "bold", size = 12))
+  theme(axis.text.x = element_text(angle = 12, hjust = 1))
+p_box
 ```
+Le retard spatial (WY) correspond au score moyen d'Emmanuel Macron chez les voisins d'un département.
 
-Cette vue d'ensemble macroscopique met en lumière la structure en bande diagonale caractéristique de la contiguïté géographique (les départements aux codes proches appartenant souvent aux mêmes régions administratives), avec des îlots identifiables (notamment les départements d'Île-de-France très interconnectés entre eux, et l'isolement relatif des départements corses).
+En passant du score observé (Y) aux retards spatiaux (Queen et kNN-4), la médiane reste presque au même niveau (autour de 26–27 %), mais la boîte est plus resserrée et les valeurs extrêmes disparaissent : faire la moyenne des voisins lisse donc les écarts entre départements. 
 
-## Le retard spatial (*Spatial Lag*)
-
-Le retard spatial d'Emmanuel Macron, noté $W \times \text{Macron\_EXP}$, est calculé en multipliant la matrice $W_{\text{Queen}}$ par le vecteur des scores :
-
-```{r spatial-lag-vote, fig.width=9, fig.height=5}
-carte$lag_macron <- lag.listw(W_queen, carte$Macron_EXP, zero.policy = TRUE)
-
-cor_lag <- cor(carte$Macron_EXP, carte$lag_macron)
-
-ggplot(carte, aes(x = Macron_EXP, y = lag_macron)) +
-  geom_point(color = "#1f78b4", size = 2.2, alpha = 0.8) +
-  geom_smooth(method = "lm", formula = y ~ x, color = "#e31a1c", linewidth = 1.1) +
-  labs(title = "Graphique 5 : Vote Macron local vs Vote moyen des départements voisins (Spatial Lag)",
-       subtitle = sprintf("Corrélation linéaire r = %.3f (Forte inertie spatiale)", cor_lag),
-       x = "Score Macron du département i (%)",
-       y = "Spatial Lag : Moyenne du score des départements voisins (W × Macron_EXP)") +
-  theme_minimal()
+##### Graphique 7 : Comparaison de la densité du score observé et des retards spatiaux {.unnumbered}
+```{r spatial-lag-vote-2, fig.width=9.5, fig.height=4.5, echo=FALSE}
+# Option 2 : Courbes de densité
+p_dens <- ggplot(df_lag, aes(x = Score, color = Serie, fill = Serie)) +
+  geom_density(alpha = 0.2, linewidth = 0.9) +
+  scale_color_brewer(palette = "Set2", name = "") +
+  scale_fill_brewer(palette = "Set2", name = "") +
+  labs(title = "Courbes de densité", x = "Score Macron (%)", y = "Densité") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+p_dens
 ```
+Sur ces courbes de densité, on fait la même observation que dans le graphique précédant: les retards spatiaux (en orange et bleu) sont plus concentrés autour de 26 % et ont moins de valeurs extrêmes que le score observé (en vert), car faire la moyenne des voisins lisse les écarts entre départements.
 
-La corrélation linéaire entre le vote d'un département et celui de ses voisins immédiats atteint un niveau impressionnant de **$r = `r round(cor_lag, 3)`$**. Cette très forte proximité statistique confirme que le vote pour Emmanuel Macron ne relève pas d'une distribution aléatoire mais obéit à un puissant gradient spatial.
+## Autocorrélation spatiale globale et locale
 
-# Analyse exploratoire de l'autocorrélation spatiale (ESDA)
+### Indice de Moran global et diagramme de Moran
 
-## Test global de Moran
-
-L'indice global de Moran teste formellement l'hypothèse nulle $H_0$ d'absence d'autocorrélation spatiale :
-
-$$I = \frac{n}{S_0} \frac{\sum_{i=1}^n \sum_{j=1}^n w_{ij}(y_i - \bar{y})(y_j - \bar{y})}{\sum_{i=1}^n (y_i - \bar{y})^2}$$
-
-où $S_0 = \sum_i \sum_j w_{ij} = n$ pour une matrice standardisée en ligne. L'espérance théorique sous $H_0$ est $E[I] = -\frac{1}{n-1} = -\frac{1}{95} \approx -0,0105$.
-
-Nous effectuons le test sous deux approches : analytique (loi normale asymptotique) et non paramétrique par permutations de Monte-Carlo (999 tirages aléatoires) :
-
-```{r moran-global-test}
+##### Table 4 : Test d'autocorrélation spatiale globale de Moran (matrices Queen et kNN-4) {.unnumbered}
+```{r moran-global, echo=FALSE}
 y_vote <- carte$Macron_EXP
+moran_queen <- moran.test(y_vote, W_queen, zero.policy = TRUE)
+moran_k4    <- moran.test(y_vote, W_k4)
 
-# Test analytique
-test_moran_ana <- moran.test(y_vote, W_queen, randomisation = TRUE)
-
-# Test de Monte-Carlo (999 permutations)
-set.seed(2022)
-test_moran_mc <- moran.mc(y_vote, W_queen, nsim = 999)
-
-test_moran_ana
-test_moran_mc
+data.frame(
+  Matrice = c("Queen", "kNN-4"),
+  I_Moran = round(c(moran_queen$estimate[1], moran_k4$estimate[1]), 3),
+  z_score = round(c(moran_queen$statistic, moran_k4$statistic), 2),
+  p_value = format.pval(c(moran_queen$p.value, moran_k4$p.value), eps = 0.001)
+) %>% kable()
 ```
+L'indice de Moran est positif (0,544 avec Queen et 0,572 avec kNN-4) et très significatif (p < 0,001 dans les deux cas).Cela confirme qu'il y a une forte autocorrélation spatiale positive : les départements voisins ont tendance à avoir des taux de vote pour Emmanuel Macron proches. 
 
-**Interprétation statistique :**
-* L'indice de Moran observé vaut **$I = `r round(test_moran_ana$estimate[1], 4)`$**, très largement supérieur à son espérance théorique ($E[I] = `r round(test_moran_ana$estimate[2], 4)`$).
-* L'écart-type standardisé vaut **$z = `r round(test_moran_ana$statistic, 3)`$**, associé à une p-value analytique de **$p < 2,2 \times 10^{-16}$**.
-* Dans le test de Monte-Carlo, sur 1 000 configurations (999 permutations aléatoires + la valeur observée), aucune permutation n'atteint la valeur observée ($p = 0,001$).
-
-L'hypothèse d'indépendance spatiale est donc rejetée avec une certitude absolue. Il existe une **autocorrélation spatiale positive hautement significative** dans le vote Macron.
-
-## Diagramme de dispersion de Moran (*Moran Scatterplot*)
-
-Le diagramme de Moran projette la variable standardisée $z = \frac{y - \bar{y}}{\sigma_y}$ en abscisse et son retard spatial standardisé $Wz$ en ordonnée. La pente de la droite de régression MCO sans constante est égale à l'indice $I$ de Moran. Le plan se divise en 4 quadrants :
-
-* **Q1 (En haut à droite - High-High) :** Départements à fort vote Macron entourés de départements à fort vote (points chauds).
-* **Q2 (En bas à gauche - Low-Low) :** Départements à faible vote Macron entourés de départements à faible vote (points froids).
-* **Q3 (En bas à droite - High-Low) :** Départements à vote élevé entourés de départements à faible vote (atypiques spatiaux).
-* **Q4 (En haut à gauche - Low-High) :** Départements à faible vote entourés de départements à vote élevé (atypiques spatiaux).
-
-```{r moran-scatterplot, fig.width=9.5, fig.height=5.5}
+##### Graphique 8 : Diagramme de Moran (matrice Queen) {.unnumbered}
+```{r moran-scatterplot, fig.width=8.5, fig.height=4.8, echo=FALSE}
 z_vote <- as.numeric(scale(y_vote))
 wz_vote <- lag.listw(W_queen, z_vote, zero.policy = TRUE)
 
-df_moran_scatter <- data.frame(z = z_vote, wz = wz_vote, code_dep = carte$code_dep, nom = carte$departement)
-
-ggplot(df_moran_scatter, aes(x = z, y = wz, label = code_dep)) +
+ggplot(data.frame(z = z_vote, wz = wz_vote), aes(x = z, y = wz)) +
   geom_hline(yintercept = 0, linetype = "dashed", color = "grey50") +
   geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
-  geom_point(color = "#2b5c8f", size = 2.2, alpha = 0.8) +
-  geom_text(size = 2.5, vjust = -0.6, color = "#08306b", check_overlap = TRUE) +
-  geom_smooth(method = "lm", formula = y ~ x, color = "#d95f02", fill = "#fee6ce", linewidth = 1) +
-  annotate("label", x = 2.4, y = 2.2, label = "High-High (HH)
-Bastions Macron", fill = "#fee8c8", color = "#b30000", fontface = "bold", size = 3.2) +
-  annotate("label", x = -1.8, y = -1.9, label = "Low-Low (LL)
-Zones de rejet", fill = "#deebf7", color = "#08519c", fontface = "bold", size = 3.2) +
-  annotate("label", x = 2.4, y = -1.5, label = "High-Low (HL)
-Atypique", fill = "#f0f0f0", color = "grey30", size = 2.8) +
-  annotate("label", x = -1.8, y = 2.0, label = "Low-High (LH)
-Atypique", fill = "#f0f0f0", color = "grey30", size = 2.8) +
-  labs(title = sprintf("Graphique 6 : Diagramme de Moran (I = %.3f, p < 0.001)", test_moran_ana$estimate[1]),
-       subtitle = "La pente de la droite de régression mesure l'intensité de l'autocorrélation spatiale globale",
-       x = "Vote Macron standardisé (z)",
-       y = "Spatial Lag standardisé des voisins (Wz)") +
+  geom_point(color = "#2b5c8f", alpha = 0.8) +
+  geom_smooth(method = "lm", formula = y ~ x, color = "#d95f02", se = FALSE) +
+  labs(x = "Vote Macron standardisé (z)",
+       y = "Retard spatial standardisé (Wz)") +
   theme_minimal()
 ```
+La droite orange a une pente nettement ascendante : plus un département a un score supérieur à la moyenne (z > 0), plus ses voisins ont aussi un score supérieur à la moyenne (Wz > 0), et inversement.La majorité des points se regroupent en haut à droite (High-High) et en bas à gauche (Low-Low), avec seulement quelques points plus isolés qui s'écartent de la tendance. 
 
-L'écrasante majorité des départements se situe dans les quadrants HH et LL, matérialisant l'intensité du regroupement spatial.
+### Indicateurs locaux d'autocorrélation spatiale (LISA)
 
-## Indices globaux complémentaires : C de Geary et G de Getis-Ord
-
-Le $C$ de Geary s'intéresse aux différences au carré entre voisins ($C < 1$ signale une autocorrélation positive, $C > 1$ négative) :
-
-$$C = \frac{n-1}{2 S_0} \frac{\sum_i \sum_j w_{ij}(y_i - y_j)^2}{\sum_i (y_i - \bar{y})^2}$$
-
-```{r geary-global}
-test_geary <- geary.test(y_vote, W_queen, zero.policy = TRUE)
-test_geary
-```
-
-L'indice de Geary vaut **$C = `r round(test_geary$estimate[1], 4)`$** ($p < 2,2 \times 10^{-16}$), confirmant que les départements limitrophes ont des scores très proches.
-
-## Robustesse de l'autocorrélation spatiale selon la matrice de poids
-
-L'autocorrélation constatée dépend-elle du choix de la matrice de poids ? Nous répliquons le test de Moran sur les 6 matrices de connectivité :
-
-```{r moran-robustesse-tableau}
-liste_w_test <- list("Queen (Reine)" = W_queen,
-                     "Rook (Tour)" = W_rook,
-                     "kNN-4 (4 voisins)" = W_k4,
-                     "kNN-6 (6 voisins)" = W_k6,
-                     "Seuil critique" = W_seuil,
-                     "Distance inverse (250km)" = W_inv)
-
-tab_moran_rob <- do.call(rbind, lapply(names(liste_w_test), function(nom) {
-  w_obj <- liste_w_test[[nom]]
-  tm <- moran.test(y_vote, w_obj, zero.policy = TRUE)
-  tmc <- moran.mc(y_vote, w_obj, nsim = 999, zero.policy = TRUE)
-  data.frame(Matrice = nom,
-             I_Moran = round(unname(tm$estimate[1]), 4),
-             z_score = round(unname(tm$statistic), 3),
-             p_analytique = format.pval(tm$p.value, eps = 0.001),
-             p_MonteCarlo = format.pval(tmc$p.value, eps = 0.001),
-             check.names = FALSE)
-}))
-
-kable(tab_moran_rob, caption = "Tableau 3 : Sensibilité du test de Moran global au choix de la matrice de poids")
-```
-
-Quelle que soit la matrice retenue (contiguïté, k-NN ou distance continue), l'indice de Moran oscille entre $0,47$ et $0,59$, toujours hautement significatif ($p < 0,001$). Ce résultat démontre la robustesse intrinsèque de la structure spatiale du vote.
-
-## Corrélogramme spatial
-
-Le corrélogramme spatial analyse l'évolution de l'indice de Moran lorsque l'on élargit le voisinage aux ordres de contiguïté supérieurs (voisins de voisins, ordres 1 à 5) :
-
-```{r correlogramme-spatial, fig.width=9, fig.height=4.5}
-correlog_moran <- sp.correlogram(nb_queen, y_vote, order = 5, method = "I", style = "W", zero.policy = TRUE)
-plot(correlog_moran, main = "Graphique 7 : Corrélogramme spatial de Moran (ordres de contiguïté 1 à 5)")
-```
-
-L'autocorrélation décroît de manière monotone avec l'ordre de voisinage : forte à l'ordre 1 ($I \approx 0,59$), modérée à l'ordre 2 ($I \approx 0,35$), et tendant vers zéro au-delà de l'ordre 3. Cela valide la première loi de la géographie de Tobler (1970) : *« Toutes choses sont liées entre elles, mais les choses proches sont plus liées que les choses éloignées »*.
-
-## Autocorrélation spatiale des variables explicatives
-
-Les variables explicatives sont-elles elles-mêmes autocorrélées dans l'espace ?
-
-```{r moran-explicatives}
-vars_x_etudiees <- c("pauvrete", "ldens", "cadres_pct", "vieillissement", "proprietaires",
-                     "activite", "nv_k", "logements_vacants", "suroccupation", "natalite")
-
-tab_moran_x <- do.call(rbind, lapply(vars_x_etudiees, function(var) {
-  t_m <- moran.test(carte[[var]], W_queen, zero.policy = TRUE)
-  data.frame(Variable = var,
-             I_Moran = round(unname(t_m$estimate[1]), 4),
-             z_score = round(unname(t_m$statistic), 2),
-             p_value = format.pval(t_m$p.value, eps = 0.001),
-             check.names = FALSE)
-}))
-
-kable(tab_moran_x, caption = "Tableau 4 : Test de Moran des variables explicatives (Matrice Queen)")
-```
-
-Toutes les variables socio-économiques majeures présentent une forte autocorrélation spatiale ($I = 0,61$ pour le niveau de vie, $0,47$ pour la pauvreté, $0,58$ pour la part des cadres). Cette double dépendance spatiale (sur $Y$ et sur $X$) constitue une motivation théorique déterminante en faveur du **modèle Spatial Durbin (SDM)**, capable de contrôler les débordements endogènes et exogènes.
-
-## Indicateurs locaux d'association spatiale : les LISA d'Anselin
-
-L'indice local de Moran $I_i$ (Anselin, 1995) décompose l'autocorrélation globale pour chaque unité géographique $i$ :
-
-$$I_i = z_i \sum_{j=1}^n w_{ij} z_j$$
-
-Il identifie les poches spatiales statistiquement significatives :
-* **High-High (HH - Hot Spots) :** Démarrent un pôle d'attraction électorale ;
-* **Low-Low (LL - Cold Spots) :** Foyers de rejet ;
-* **High-Low (HL) & Low-High (LH) :** Atypiques spatiaux en rupture avec leur voisinage.
-
-Pour tenir compte du risque de faux positifs induit par les tests multiples simultanés (les 96 $I_i$ étant testés conjointement et n'étant pas indépendants), nous calculons à la fois le seuil brut $p < 0,05$ et le seuil corrigé par le taux de fausse découverte (**FDR - False Discovery Rate** de Benjamini-Hochberg) :
-
-```{r lisa-calculs}
+```{r lisa-calcul, echo=FALSE}
 lisa_local <- localmoran(y_vote, W_queen, alternative = "two.sided", zero.policy = TRUE)
-p_val_col <- grep("^Pr", colnames(lisa_local))[1]
+p_col <- grep("^Pr", colnames(lisa_local))[1]
 
-carte$Ii <- lisa_local[, "Ii"]
-carte$p_lisa <- lisa_local[, p_val_col]
-carte$p_lisa_fdr <- p.adjust(carte$p_lisa, method = "fdr")
-
-# Classification des quadrants
 quad_lisa <- ifelse(z_vote >= 0 & wz_vote >= 0, "High-High",
              ifelse(z_vote < 0 & wz_vote < 0, "Low-Low",
              ifelse(z_vote >= 0 & wz_vote < 0, "High-Low", "Low-High")))
 
-carte$lisa_cluster <- factor(ifelse(carte$p_lisa < 0.05, quad_lisa, "Non significatif"),
-                            levels = c("High-High", "Low-Low", "High-Low", "Low-High", "Non significatif"))
-
-carte$lisa_cluster_fdr <- factor(ifelse(carte$p_lisa_fdr < 0.05, quad_lisa, "Non significatif"),
-                                levels = c("High-High", "Low-Low", "High-Low", "Low-High", "Non significatif"))
-
-cols_lisa_pal <- c("High-High" = "#d7191c", "Low-Low" = "#2c7bb6",
-                   "High-Low" = "#fdae61", "Low-High" = "#abd9e9", "Non significatif" = "grey92")
-
-table_lisa_brut <- table(carte$lisa_cluster)
-table_lisa_fdr  <- table(carte$lisa_cluster_fdr)
+carte$lisa_cluster <- factor(
+  ifelse(lisa_local[, p_col] < 0.05, quad_lisa, "Non significatif"),
+  levels = c("High-High", "Low-Low", "High-Low", "Low-High", "Non significatif")
+)
 ```
 
-```{r lisa-cartes-visualisation, fig.width=10, fig.height=5.5}
-g_lisa1 <- ggplot(carte) +
-  geom_sf(aes(fill = lisa_cluster), color = "white", linewidth = 0.15) +
-  scale_fill_manual(values = cols_lisa_pal, drop = FALSE, name = "Cluster LISA") +
-  labs(title = "Clusters LISA (Seuil brut p < 0,05)",
-       subtitle = sprintf("13 HH (Hot Spots), 8 LL (Cold Spots), 2 HL, 1 LH")) +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5),
-        plot.subtitle = element_text(size = 9, hjust = 0.5))
-
-g_lisa2 <- ggplot(carte) +
-  geom_sf(aes(fill = lisa_cluster_fdr), color = "white", linewidth = 0.15) +
-  scale_fill_manual(values = cols_lisa_pal, drop = FALSE, name = "Cluster LISA (FDR)") +
-  labs(title = "Clusters LISA (Correction FDR p < 0,05)",
-       subtitle = sprintf("8 HH cœurs de bastions hautement robustes")) +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5),
-        plot.subtitle = element_text(size = 9, hjust = 0.5))
-
-gridExtra::grid.arrange(g_lisa1, g_lisa2, ncol = 2)
-```
-
-```{r lisa-table-significatifs}
-tableau_lisa_sig <- carte %>%
-  st_drop_geometry() %>%
-  filter(lisa_cluster != "Non significatif") %>%
-  arrange(lisa_cluster, desc(Macron_EXP)) %>%
-  select(Code = code_dep, Département = departement,
-         `Vote Macron (%)` = Macron_EXP, `Lag Voisins (%)` = lag_macron,
-         `Indice Ii` = Ii, `p-value brute` = p_lisa, `p-value FDR` = p_lisa_fdr,
-         Cluster = lisa_cluster)
-
-kable(tableau_lisa_sig, digits = 3, caption = "Tableau 5 : Départements formant les clusters spatiaux locaux significatifs")
-```
-
-**Analyse géographique des clusters :**
-* **Les bastions High-High :** Ils se déploient sur deux pôles : d'une part, l'Ouest armoricain (Ille-et-Vilaine, Mayenne, Loire-Atlantique, Maine-et-Loire, Vendée, Finistère) où le vote dépasse régulièrement 32 à 36 % ; d'autre part, le cœur métropolitain francilien (Paris, Hauts-de-Seine, Yvelines). Avec la correction conservatrice FDR, seuls 8 départements de ce grand Ouest restent significatifs : ils forment le noyau dur du vote macroniste.
-* **Les foyers de rejet Low-Low :** Ils se concentrent dans les anciens bassins miniers et industriels du Nord (Aisne, Pas-de-Calais) et dans le Sud méditerranéen/Corse (Corse-du-Sud, Haute-Corse, Pyrénées-Orientales, Aude, Var).
-* **Les départements atypiques :** Paris (HL) présente un vote nettement supérieur à sa périphérie immédiate populaire (Seine-Saint-Denis, qui ressort en LH).
-
-## Statistique locale $G_i^*$ de Getis-Ord
-
-En complément, la statistique $G_i^*$ (incluant l'unité elle-même dans son voisinage via $W^*$) permet de vérifier la robustesse des hot spots :
-
-```{r getis-ord-local, fig.width=9, fig.height=5.5}
-nb_self <- include.self(nb_queen)
-W_star <- nb2listw(nb_self, style = "W")
-carte$Gi_star <- as.numeric(localG(y_vote, W_star))
+##### Graphique 9 : Carte des clusters LISA ($p < 0,05$, matrice Queen) {.unnumbered}
+```{r lisa-carte, fig.width=8, fig.height=5, echo=FALSE}
+cols_lisa <- c("High-High" = "#d7191c", "Low-Low" = "#2c7bb6",
+               "High-Low" = "#fdae61", "Low-High" = "#abd9e9",
+               "Non significatif" = "grey90")
 
 ggplot(carte) +
-  geom_sf(aes(fill = Gi_star), color = "white", linewidth = 0.15) +
-  scale_fill_gradient2(low = "#2c7bb6", mid = "white", high = "#d7191c",
-                       midpoint = 0, name = "Score Gi*") +
-  labs(title = "Graphique 8 : Statistique locale G* de Getis-Ord du vote Macron",
-       subtitle = "Rouge foncé = Hot spots significatifs (|G*| > 1,96) ; Bleu foncé = Cold spots") +
-  theme_void() +
-  theme(plot.title = element_text(face = "bold", size = 11, hjust = 0.5),
-        plot.subtitle = element_text(size = 9, hjust = 0.5))
+  geom_sf(aes(fill = lisa_cluster), color = "white", linewidth = 0.15) +
+  scale_fill_manual(values = cols_lisa, drop = FALSE, name = "Cluster LISA") +
+  theme_void()
 ```
+Clusters High-High (en rouge) : Un grand bloc regroupé dans l'Ouest (Bretagne, Pays de la Loire, etc.), où un score élevé est entouré de voisins qui ont aussi un score élevé, plus un département isolé plus à l'est.
 
-# La matrice de corrélation spatiale intégrale
+Clusters Low-Low (en bleu) : Un bloc dans le Sud / Sud-Est (pourtour méditerranéen et zones voisines), où un score faible est entouré de voisins à score faible.
 
-Comme demandé au cœur des objectifs du projet, nous présentons ici l'analyse complète de la corrélation spatiale sous ses deux dimensions théoriques et empiriques :
-1. **La matrice de corrélation bivariée spatiale croisée ($Y, WY, X_k, WX_k$)** : mesurant l'interaction entre les variables locales et l'environnement spatial de leurs voisins.
-2. **La matrice de corrélation spatiale théorique induite ($96 	imes 96$)** : révélant la corrélation spatiale entre l'ensemble des départements français générée par le processus spatial de diffusion.
+Départements atypiques (High-Low en orange, Low-High en bleu clair) : L'Aveyron et la Haute-Garonne en orange se démarquent de leurs voisins, en effet ils sont dans le cluster High-Low ce qui signifie qu'ils ont un taux de vote pour Emmanuel Macron plus élevé que leurs voisins. Au contraire, en bleu dans le cluster Low-High, on retrouve le département de Seine-Saint-Denis. Les départements en gris correspondent aux départements non significatifs au seuil de 5 %.
 
-## Matrice de corrélation bivariée spatiale croisée ($Y, WY, X, WX$)
+### Indice global C de Geary
 
-Calculons les variables retardées spatialement pour les 6 déterminants majeurs de l'étude (`W_pauvrete`, `W_ldens`, `W_cadres`, `W_vieillissement`, `W_proprietaires`, `W_activite`) et construisons la grande matrice de corrélation :
+##### Table 5 : Test d'autocorrélation spatiale globale C de Geary (matrices Queen et kNN-4) {.unnumbered}
+```{r geary-global, echo=FALSE}
+geary_queen <- geary.test(y_vote, W_queen, zero.policy = TRUE)
+geary_k4    <- geary.test(y_vote, W_k4)
 
-```{r matrice-correlation-croisee, fig.width=10, fig.height=9}
-vars_principales <- c("pauvrete", "ldens", "cadres_pct", "vieillissement", "proprietaires", "activite")
-
-# Calcul des spatial lags
-for (v in vars_principales) {
-  carte[[paste0("W_", v)]] <- lag.listw(W_queen, carte[[v]], zero.policy = TRUE)
-}
-
-vars_pour_matrice_spatiale <- c("Macron_EXP", "lag_macron",
-                                vars_principales,
-                                paste0("W_", vars_principales))
-
-labels_croises <- c(Macron_EXP = "Vote Macron",
-                    lag_macron = "W × Vote Macron",
-                    pauvrete = "Pauvreté",
-                    W_pauvrete = "W × Pauvreté",
-                    ldens = "Log(Densité)",
-                    W_ldens = "W × Log(Densité)",
-                    cadres_pct = "Part Cadres",
-                    W_cadres_pct = "W × Cadres",
-                    vieillissement = "Vieillissement",
-                    W_vieillissement = "W × Vieillissement",
-                    proprietaires = "Propriétaires",
-                    W_proprietaires = "W × Propriétaires",
-                    activite = "Taux Activité",
-                    W_activite = "W × Activité")
-
-mat_complete_spatiale <- cor(carte %>% st_drop_geometry() %>% select(all_of(vars_pour_matrice_spatiale)),
-                             use = "pairwise.complete.obs")
-
-colnames(mat_complete_spatiale) <- labels_croises[colnames(mat_complete_spatiale)]
-rownames(mat_complete_spatiale) <- labels_croises[rownames(mat_complete_spatiale)]
-
-corrplot(mat_complete_spatiale, method = "color", type = "upper", order = "hclust",
-         tl.col = "black", tl.srt = 45, tl.cex = 0.8,
-         addCoef.col = "black", number.cex = 0.6,
-         col = colorRampPalette(c("#ca0020", "#f4a582", "#ffffff", "#92c5de", "#0571b0"))(200),
-         title = "Graphique 9 : Matrice de corrélation bivariée spatiale croisée (Variables & Spatial Lags)",
-         mar = c(0, 0, 2, 0))
+data.frame(
+  Matrice = c("Queen", "kNN-4"),
+  C_Geary = round(c(geary_queen$estimate[1], geary_k4$estimate[1]), 3),
+  z_score = round(c(geary_queen$statistic, geary_k4$statistic), 2),
+  p_value = format.pval(c(geary_queen$p.value, geary_k4$p.value), eps = 0.001)
+) %>% kable()
 ```
+En complément de l'indice de Moran, le C de Geary teste l'autocorrélation spatiale globale à partir des écarts au carré entre voisins.
 
-**Enseignements majeurs de la matrice de corrélation spatiale :**
-* Le vote Macron est presque aussi fortement corrélé à la **pauvreté des départements voisins** ($r = -0,61$) qu'à la pauvreté locale ($r = -0,66$). Un département entouré de territoires pauvres subit un effet dépressif sur son vote, ce qui suggère de puissantes externalités de zone.
-* De même, le vote est corrélé à $+0,48$ avec la part de cadres des départements voisins.
-* La corrélation entre une variable locale et son propre retard spatial est systématiquement élevée ($r = 0,73$ pour la pauvreté, $0,78$ pour le vieillissement), illustrant la forte autocorrélation spatiale des facteurs économiques.
-
-## Matrice de corrélation spatiale théorique $n 	imes n$ induite par le processus spatial
-
-Dans un modèle autorégressif spatial de paramètre $\rho$, la matrice de variance-covariance des observations est donnée par :
-
-$$\text{Var}(Y) = \sigma^2 (I - \rho W)^{-1} (I - \rho W')^{-1} = \sigma^2 V$$
-
-En standardisant cette matrice de covariance par les écarts-types diagonaux, on obtient la **matrice de corrélation spatiale théorique $96 	imes 96$** :
-
-$$R_{ij} = \frac{V_{ij}}{\sqrt{V_{ii} V_{jj}}}$$
-
-Cette matrice quantifie le niveau de corrélation spatiale entre **chaque couple de départements français** ($i, j$). Calculons cette matrice pour $\hat{\rho} \approx 0,55$ (la valeur estimée dans le modèle SDM ci-après) et traçons sa représentation intégrale :
-
-```{r matrice-correlation-spatiale-theorique, fig.width=10, fig.height=9.5}
-# Paramètre estimé du modèle SDM
-rho_estim <- 0.553
-
-W_mat_dense <- nb2mat(nb_queen, style = "W", zero.policy = TRUE)
-dimnames(W_mat_dense) <- list(carte$code_dep, carte$code_dep)
-
-# Calcul du multiplicateur spatial (I - rho W)^(-1)
-A_mat <- diag(nrow(carte)) - rho_estim * W_mat_dense
-A_inv <- solve(A_mat)
-V_cov <- A_inv %*% t(A_inv)
-
-# Standardisation en matrice de corrélation
-D_inv_diag <- diag(1 / sqrt(diag(V_cov)))
-R_corr_spatiale <- D_inv_diag %*% V_cov %*% D_inv_diag
-dimnames(R_corr_spatiale) <- list(carte$code_dep, carte$code_dep)
-
-# Conversion en format long pour ggplot
-df_corr_long <- as.data.frame(as.table(R_corr_spatiale))
-names(df_corr_long) <- c("Dep_i", "Dep_j", "Correlation")
-df_corr_long$Correlation <- as.numeric(df_corr_long$Correlation)
-
-ggplot(df_corr_long, aes(x = Dep_i, y = Dep_j, fill = Correlation)) +
-  geom_raster() +
-  scale_fill_viridis_c(option = "inferno", direction = 1,
-                       name = "Corrélation
-spatiale Rij", limits = c(0, 1)) +
-  labs(title = "Graphique 10 : Matrice de corrélation spatiale théorique intégrale (96 × 96)",
-       subtitle = "Corrélation spatiale globale Rij issue du processus autoregressif (ρ = 0.553)",
-       x = "Département i", y = "Département j") +
-  theme_minimal() +
-  theme(axis.text.x = element_text(size = 4.5, angle = 90, vjust = 0.5, hjust = 1),
-        axis.text.y = element_text(size = 4.5),
-        panel.grid = element_blank(),
-        plot.title = element_text(face = "bold", size = 12))
-```
-
-**Lecture approfondie :**
-* Sur la diagonale, la corrélation est égale à 1 ($R_{ii} = 1$).
-* Pour les voisins immédiats au premier ordre, la corrélation spatiale moyenne est de **$`r round(mean(R_corr_spatiale[W_mat_dense > 0]), 3)`$**.
-* Même pour des départements non contigus, la corrélation reste positive et décroît au fur et à mesure que la distance sur le réseau de contiguïté augmente (diffusion via $W^2, W^3, \dots$).
-* Remarquons la séparation de la Corse (codes 2A et 2B), dont la corrélation spatiale avec les départements continentaux est nulle sous contiguïté pure, traduisant son statut d'île.
+Ici, le C de Geary vaut 0,453 avec Queen et 0,497 avec kNN-4, avec des p-values inférieures à 0,001.Comme C est nettement inférieur à 1, cela confirme une nouvelle fois une autocorrélation spatiale positive : les écarts entre départements voisins sont plus faibles que ce qu'on observerait au hasard.
 
 # Économétrie spatiale : modélisation et sélection du modèle optimal
 
@@ -820,7 +476,7 @@ spatiale Rij", limits = c(0, 1)) +
 
 Pour modéliser le vote, nous devons choisir un jeu de régresseurs satisfaisant deux contraintes contradictoires :
 1. **L'exhaustivité socio-économique :** Couvrir la pauvreté, le capital humain, la structure démographique, le marché du travail et le type de territoire ;
-2. **La parcimonie paramétrique :** Avec seulement $n = 96$ observations, un modèle comme le SDM estime $2K + 3$ paramètres (les $\beta$, les $\theta$, $\rho$, $\sigma^2$ et la constante). Un nombre excessif de variables entraînerait une perte sévère de degrés de liberté et une colinéarité catastrophique entre les variables et leurs retards spatiaux $WX$.
+2. **La parcimonie paramétrique :** Avec seulement $n = 94$ observations, un modèle comme le SDM estime $2K + 3$ paramètres (les $\beta$, les $\theta$, $\rho$, $\sigma^2$ et la constante). Un nombre excessif de variables entraînerait une perte sévère de degrés de liberté et une colinéarité catastrophique entre les variables et leurs retards spatiaux $WX$.
 
 Nous diagnostiquons le facteur d'inflation de la variance (**VIF - Variance Inflation Factor**) sur le modèle incluant l'ensemble des 12 indicateurs, puis sur notre spécification raisonnée :
 
@@ -1259,6 +915,17 @@ La prédiction BLUP (`BP`) reproduit fidèlement la dispersion et l'asymétrie d
 Le choix de la matrice Queen est-il déterminant pour la sélection du SDM ? Nous ré-estimons les modèles SAR, SEM et SDM sur les matrices Rook, kNN-4, kNN-6 et Distance inverse :
 
 ```{r robustesse-matrices-w-modeles}
+nb_rook <- poly2nb(carte, queen = FALSE, row.names = carte$code_dep)
+nb_k4     <- knn2nb(knearneigh(centroides, k = 4), row.names = carte$code_dep)
+nb_k6     <- knn2nb(knearneigh(centroides, k = 6), row.names = carte$code_dep)
+nb_inv    <- dnearneigh(centroides, 0, 250000, row.names = carte$code_dep)
+dists_inv <- lapply(nbdists(nb_inv, centroides), function(d) 1 / (d / 1000))
+
+W_rook  <- nb2listw(nb_rook, style = "W", zero.policy = TRUE)
+W_k4  <- nb2listw(nb_k4, style = "W")
+W_k6  <- nb2listw(nb_k6, style = "W")
+W_inv <- nb2listw(nb_inv, glist = dists_inv, style = "W")
+
 liste_w_rob <- list("Queen (Reine)" = W_queen,
                     "Rook (Tour)" = W_rook,
                     "kNN-4" = W_k4,
@@ -1327,9 +994,9 @@ Avec cette spécification alternative basée sur les caractéristiques du logeme
 
 ## Synthèse des résultats économétriques
 
-Au terme de cette analyse complète d'économétrie spatiale menée sur les 96 départements métropolitains lors du premier tour de l'élection présidentielle de 2022, plusieurs conclusions fondamentales se dégagent :
+Au terme de cette analyse complète d'économétrie spatiale menée sur les 94 départements métropolitains continentaux lors du premier tour de l'élection présidentielle de 2022, plusieurs conclusions fondamentales se dégagent :
 
-1. **Inertie et structuration spatiale massive :** Le vote pour Emmanuel Macron est caractérisé par une très forte autocorrélation spatiale globale ($I = 0,586$, $p < 0,001$). Les départements à fort vote (respectivement à faible vote) sont contigus les uns aux autres. Ce phénomène est confirmé par le $C$ de Geary, le corrélogramme spatial et l'ensemble des matrices de connectivité.
+1. **Inertie et structuration spatiale massive :** Le vote pour Emmanuel Macron est caractérisé par une très forte autocorrélation spatiale globale ($I = 0,586$, $p < 0,001$). Les départements à fort vote (respectivement à faible vote) sont contigus les uns aux autres. Ce phénomène est confirmé avec la matrice Rook comme avec la matrice Queen.
 2. **Identification de bastions et de zones de rejet (LISA) :** Les indicateurs locaux mettent en évidence deux grands pôles d'attraction (Hot Spots HH) : l'Ouest armoricain et le cœur métropolitain francilien. À l'opposé, les bassins miniers et industriels du Nord-Est et l'arc méditerranéen constituent des foyers de sous-performance marquée (Cold Spots LL).
 3. **Défaillance méthodologique des MCO :** Les résidus de la régression linéaire standard présentent une autocorrélation spatiale résiduelle hautement significative ($I = 0,360$, $p < 0,001$). Les tests LM d'Anselin révèlent que l'omission de la dimension spatiale entraîne un biais de spécification majeur.
 4. **Sélection du Spatial Durbin Model (SDM) :**
